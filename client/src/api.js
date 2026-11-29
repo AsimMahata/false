@@ -1,94 +1,87 @@
 const API_BASE = '/api';
 
-export async function fetchStatements(date) {
-  const res = await fetch(`${API_BASE}/statements?date=${encodeURIComponent(date)}`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch statements (${res.status})`);
+async function apiRequest(path, options = {}, errorLabel = 'Request failed') {
+  const url = `${API_BASE}${path}`;
+  const method = options.method || 'GET';
+  const startedAt = performance.now();
+
+  try {
+    const res = await fetch(url, options);
+    const elapsedMs = Math.round(performance.now() - startedAt);
+    console.debug(`[api] ${method} ${url} -> ${res.status} (${elapsedMs}ms)`);
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      const msg = errorData.error || `${errorLabel} (${res.status})`;
+      console.error(`[api:error] ${method} ${url} failed:`, msg);
+      throw new Error(msg);
+    }
+
+    return res.json();
+  } catch (err) {
+    console.error(`[api:network] ${method} ${url} exception:`, err);
+    throw err;
   }
-  return res.json();
+}
+
+export async function fetchStatements(date) {
+  return apiRequest(`/statements?date=${encodeURIComponent(date)}`, {}, 'Failed to fetch statements');
 }
 
 export async function createStatement(date, encryptedContent) {
-  const res = await fetch(`${API_BASE}/statements`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      date,
-      content: encryptedContent,
-    }),
-  });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to create statement (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(
+    '/statements',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date, content: encryptedContent }),
+    },
+    'Failed to create statement'
+  );
 }
 
 export async function updateStatementContent(id, encryptedContent) {
-  const res = await fetch(`${API_BASE}/statements/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      content: encryptedContent,
-    }),
-  });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to update statement (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(
+    `/statements/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: encryptedContent }),
+    },
+    'Failed to update statement'
+  );
 }
 
 export async function toggleStatementStatus(id, newStatus) {
-  const res = await fetch(`${API_BASE}/statements/${encodeURIComponent(id)}/status`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: newStatus }),
-  });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to change statement status (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(
+    `/statements/${encodeURIComponent(id)}/status`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus }),
+    },
+    'Failed to change statement status'
+  );
 }
 
 export async function deleteStatement(id) {
-  const res = await fetch(`${API_BASE}/statements/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to delete statement (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(
+    `/statements/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    'Failed to delete statement'
+  );
 }
 
 export async function fetchStatementHistory(id) {
-  const res = await fetch(`${API_BASE}/statements/${encodeURIComponent(id)}/history`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch history (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(`/statements/${encodeURIComponent(id)}/history`, {}, 'Failed to fetch history');
 }
 
 export async function fetchStatementSummary() {
-  const res = await fetch(`${API_BASE}/statements/summary`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch summary (${res.status})`);
-  }
-  return res.json();
+  return apiRequest('/statements/summary', {}, 'Failed to fetch summary');
 }
 
 export async function fetchActivityLogs() {
-  const res = await fetch(`${API_BASE}/activity-logs`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch activity logs (${res.status})`);
-  }
-  return res.json();
+  return apiRequest('/activity-logs', {}, 'Failed to fetch activity logs');
 }
 
 // ==========================================
@@ -96,13 +89,20 @@ export async function fetchActivityLogs() {
 // ==========================================
 
 export async function fetchDiaryEntry(date) {
-  const res = await fetch(`${API_BASE}/diary?date=${encodeURIComponent(date)}`);
+  const url = `${API_BASE}/diary?date=${encodeURIComponent(date)}`;
+  const startedAt = performance.now();
+  const res = await fetch(url);
+  const elapsedMs = Math.round(performance.now() - startedAt);
+  console.debug(`[api] GET ${url} -> ${res.status} (${elapsedMs}ms)`);
+
   if (res.status === 404) {
     return null;
   }
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch diary entry (${res.status})`);
+    const msg = errorData.error || `Failed to fetch diary entry (${res.status})`;
+    console.error(`[api:error] GET ${url} failed:`, msg);
+    throw new Error(msg);
   }
   const data = await res.json();
   if (Array.isArray(data)) {
@@ -112,79 +112,49 @@ export async function fetchDiaryEntry(date) {
 }
 
 export async function fetchDiaryEntries(date) {
-  const res = await fetch(`${API_BASE}/diary?date=${encodeURIComponent(date)}`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch diary entries (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(`/diary?date=${encodeURIComponent(date)}`, {}, 'Failed to fetch diary entries');
 }
 
 export async function fetchDiaryDates() {
-  const res = await fetch(`${API_BASE}/diary/dates`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch diary dates (${res.status})`);
-  }
-  return res.json();
+  return apiRequest('/diary/dates', {}, 'Failed to fetch diary dates');
 }
 
 export async function createDiaryEntry(date, encryptedContent) {
-  const res = await fetch(`${API_BASE}/diary`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      date,
-      content: encryptedContent,
-    }),
-  });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to create diary entry (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(
+    '/diary',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date, content: encryptedContent }),
+    },
+    'Failed to create diary entry'
+  );
 }
 
 export async function updateDiaryEntry(id, encryptedContent) {
-  const res = await fetch(`${API_BASE}/diary/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      content: encryptedContent,
-    }),
-  });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to update diary entry (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(
+    `/diary/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: encryptedContent }),
+    },
+    'Failed to update diary entry'
+  );
 }
 
 export async function deleteDiaryEntry(id) {
-  const res = await fetch(`${API_BASE}/diary/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to delete diary entry (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(
+    `/diary/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    'Failed to delete diary entry'
+  );
 }
 
 export async function fetchDiaryHistory(id) {
-  const res = await fetch(`${API_BASE}/diary/${encodeURIComponent(id)}/history`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch diary history (${res.status})`);
-  }
-  return res.json();
+  return apiRequest(`/diary/${encodeURIComponent(id)}/history`, {}, 'Failed to fetch diary history');
 }
 
 export async function fetchDiarySummary() {
-  const res = await fetch(`${API_BASE}/diary/summary`);
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || `Failed to fetch diary summary (${res.status})`);
-  }
-  return res.json();
+  return apiRequest('/diary/summary', {}, 'Failed to fetch diary summary');
 }

@@ -146,14 +146,67 @@ function normalizeMediaUrl(url) {
 }
 
 /**
- * Component for safe image & GIF rendering with error fallback and zoom.
+ * Validates a CSS dimension token for images (e.g. "400", "400px", "50%", "auto").
  */
-function ImageBlock({ src, alt = 'diary media', tag = 'img' }) {
+function sanitizeDimension(val) {
+  if (!val || typeof val !== 'string') return null;
+  const cleaned = val.trim().replace(/^["']|["']$/g, '').toLowerCase();
+  if (cleaned === 'auto') return 'auto';
+  if (/^\d{1,4}%$/.test(cleaned)) {
+    const num = Math.max(5, Math.min(parseInt(cleaned, 10), 100));
+    return `${num}%`;
+  }
+  if (/^\d{1,4}(px)?$/.test(cleaned)) {
+    const num = Math.max(20, Math.min(parseInt(cleaned, 10), 2400));
+    return `${num}px`;
+  }
+  return null;
+}
+
+/**
+ * Parses image dimension parameters from [img=WxH] or [img width=W height=H].
+ */
+function parseMediaDimensions(param) {
+  if (!param || typeof param !== 'string') return { width: null, height: null };
+  const trimmed = param.trim();
+
+  // Format: [img=400x300] or [img=400xauto] or [img=50%xauto]
+  const shorthand = trimmed.match(/^(\d+(?:px|%)?|auto)\s*[x×,]\s*(\d+(?:px|%)?|auto)$/i);
+  if (shorthand) {
+    return {
+      width: sanitizeDimension(shorthand[1]),
+      height: sanitizeDimension(shorthand[2]),
+    };
+  }
+
+  // Single value: [img=400] -> width 400px
+  if (/^\d+(?:px|%)?$/i.test(trimmed)) {
+    return {
+      width: sanitizeDimension(trimmed),
+      height: null,
+    };
+  }
+
+  // Attribute format: width=400 height=300
+  const widthMatch = trimmed.match(/width\s*=\s*["']?([^"'\s]+)["']?/i);
+  const heightMatch = trimmed.match(/height\s*=\s*["']?([^"'\s]+)["']?/i);
+
+  return {
+    width: widthMatch ? sanitizeDimension(widthMatch[1]) : null,
+    height: heightMatch ? sanitizeDimension(heightMatch[1]) : null,
+  };
+}
+
+/**
+ * Component for safe image & GIF rendering with custom dimensions, error fallback, and zoom.
+ */
+function ImageBlock({ src, param = null, alt = 'diary media', tag = 'img' }) {
   const [hasError, setHasError] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const processedUrl = normalizeMediaUrl(src);
   const safeSrc = sanitizeUrl(processedUrl);
+  const { width, height } = parseMediaDimensions(param);
 
   const isGif =
     tag === 'gif' ||
@@ -163,16 +216,25 @@ function ImageBlock({ src, alt = 'diary media', tag = 'img' }) {
 
   if (hasError || safeSrc === '#blocked' || !safeSrc) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 my-2 rounded-xl border border-amber-300/80 bg-amber-50/80 text-xs text-amber-900 shadow-2xs font-sans">
-        <ImageOff className="w-3.5 h-3.5 text-amber-700" />
-        <span>[{isGif ? 'GIF not available' : 'Image not available'}]</span>
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 my-1.5 rounded border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 font-sans">
+        <ImageOff className="w-3.5 h-3.5 text-zinc-500" />
+        <span>[{isGif ? 'GIF unavailable' : 'Image unavailable'}]</span>
       </span>
     );
   }
 
+  const customStyle = isExpanded
+    ? {}
+    : {
+        ...(width && width !== 'auto' ? { width } : {}),
+        ...(height && height !== 'auto' ? { height } : {}),
+      };
+
+  const hasExplicitBoth = Boolean(width && width !== 'auto' && height && height !== 'auto');
+
   return (
-    <span className="inline-block my-2.5 max-w-full align-middle">
-      <span className="relative inline-block group rounded-2xl overflow-hidden border border-amber-300/90 shadow-md bg-amber-50/40">
+    <span className="inline-block my-2 max-w-full align-middle">
+      <span className="relative inline-block group border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 overflow-hidden">
         <img
           src={safeSrc}
           alt={alt}
@@ -180,12 +242,16 @@ function ImageBlock({ src, alt = 'diary media', tag = 'img' }) {
           decoding="async"
           onError={() => setHasError(true)}
           onClick={() => setIsExpanded(!isExpanded)}
-          className={`max-w-full h-auto block rounded-2xl cursor-pointer transition-transform duration-200 group-hover:scale-[1.01] ${
-            isExpanded ? 'max-h-none' : 'max-h-[480px]'
+          style={customStyle}
+          title={isExpanded ? 'Click to restore size' : 'Click to view full size'}
+          className={`max-w-full block cursor-pointer transition-opacity ${
+            hasExplicitBoth && !isExpanded ? 'object-cover' : 'object-contain'
+          } ${
+            !height && !isExpanded ? 'h-auto max-h-[520px]' : ''
           }`}
         />
         {isGif && (
-          <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md text-[10px] font-black tracking-wider bg-black/80 text-amber-300 backdrop-blur-xs select-none shadow-xs pointer-events-none">
+          <span className="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-mono font-bold tracking-wider bg-zinc-950/85 text-white select-none pointer-events-none">
             GIF
           </span>
         )}
@@ -200,8 +266,8 @@ function ImageBlock({ src, alt = 'diary media', tag = 'img' }) {
 function parseBBCodeToAST(text) {
   if (!text || typeof text !== 'string') return [];
 
-  // Regex to match tags like [tag], [/tag], [tag=param], [*]
-  const TAG_REGEX = /\[(\/?)([a-zA-Z*]+)(?:=([^\]]+))?\]/g;
+  // Regex to match tags like [tag], [/tag], [tag=param], [tag attr=val], [*]
+  const TAG_REGEX = /\[(\/?)([a-zA-Z*]+)(?:=([^\]]+)|\s+([^\]]+))?\]/g;
 
   let tokens = [];
   let lastIndex = 0;
@@ -217,7 +283,8 @@ function parseBBCodeToAST(text) {
 
     const isClose = match[1] === '/';
     const tag = match[2].toLowerCase();
-    const param = match[3] ? match[3].trim() : null;
+    const rawParam = match[3] || match[4] || '';
+    const param = rawParam.trim() || null;
 
     if (tag === '*') {
       tokens.push({ type: 'item' });

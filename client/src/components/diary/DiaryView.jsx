@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Calendar,
   ChevronLeft,
   ChevronRight,
   Edit3,
@@ -10,17 +9,14 @@ import {
   Unlock,
   BookOpen,
   PenTool,
-  Clock,
-  Sparkles,
   Type,
-  Maximize2,
-  FileText,
   AlertCircle,
-  AlertTriangle,
   UploadCloud,
+  Palette,
+  FileEdit,
 } from 'lucide-react';
 import { BBCodeRenderer } from './BBCodeRenderer';
-import { DiaryEntryForm } from './DiaryEntryForm';
+import { DiaryEntryForm, getDiaryPaperClasses, getMoodStyle } from './DiaryEntryForm';
 import { DiaryVersionHistoryModal } from './DiaryVersionHistoryModal';
 import { UncommittedDraftsModal } from './UncommittedDraftsModal';
 import {
@@ -32,14 +28,20 @@ import {
 import { encryptStatement, decryptStatement } from '../../crypto/statementCrypto';
 import {
   useUncommittedDrafts,
-  getUncommittedDraft,
   deleteUncommittedDraft,
   clearAllUncommittedDrafts,
 } from '../../utils/diaryDraftStorage';
 
 const FONT_SIZE_STORAGE_KEY = 'false_diary_font_size';
+const DIARY_DESIGN_STORAGE_KEY = 'false_diary_design';
 
-// Format date helper exportable
+const DIARY_DESIGNS = [
+  { id: 'lined', label: 'Lined Paper', desc: 'Ruled notebook with margin' },
+  { id: 'editorial', label: 'Editorial Serif', desc: 'Warm paper & serif type' },
+  { id: 'minimal', label: 'Swiss Clean', desc: 'Crisp minimal sans-serif' },
+  { id: 'mono', label: 'Typewriter', desc: 'Monospace journal' },
+];
+
 export const formatDateFriendly = (dateStr) => {
   if (!dateStr) return '';
   try {
@@ -62,12 +64,10 @@ export function DiaryView({
   masterPassword,
   isUnlocked,
   onPromptUnlock,
-  onDeleteConfirm, // (config) => void
+  onDeleteConfirm,
 }) {
-  // Mode: 'read' | 'write'
   const [viewMode, setViewMode] = useState('read');
 
-  // Font size setting: 'normal' | 'large' | 'xl'
   const [fontSize, setFontSize] = useState(() => {
     try {
       return localStorage.getItem(FONT_SIZE_STORAGE_KEY) || 'normal';
@@ -76,26 +76,51 @@ export function DiaryView({
     }
   });
 
-  // Diary Entry State for selectedDate from server
+  const [diaryDesign, setDiaryDesign] = useState(() => {
+    try {
+      return localStorage.getItem(DIARY_DESIGN_STORAGE_KEY) || 'lined';
+    } catch {
+      return 'lined';
+    }
+  });
+
+  const [showDesignMenu, setShowDesignMenu] = useState(false);
+  const designMenuRef = useRef(null);
+
   const [entry, setEntry] = useState(null);
-  const [decryptedData, setDecryptedData] = useState(null); // { title, mood, body }
+  const [decryptedData, setDecryptedData] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [apiError, setApiError] = useState(null);
 
-  // Version History Modal & Uncommitted Drafts Modal
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showUncommittedModal, setShowUncommittedModal] = useState(false);
 
-  // Uncommitted drafts hook
   const { draftList, count: uncommittedCount, getDraft } = useUncommittedDrafts();
   const currentDraft = getDraft(selectedDate);
 
-  // Save font size preference
+  useEffect(() => {
+    function handleOutside(e) {
+      if (designMenuRef.current && !designMenuRef.current.contains(e.target)) {
+        setShowDesignMenu(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
   const handleSetFontSize = (sz) => {
     setFontSize(sz);
     try {
       localStorage.setItem(FONT_SIZE_STORAGE_KEY, sz);
+    } catch {}
+  };
+
+  const handleSetDiaryDesign = (designId) => {
+    setDiaryDesign(designId);
+    setShowDesignMenu(false);
+    try {
+      localStorage.setItem(DIARY_DESIGN_STORAGE_KEY, designId);
     } catch {}
   };
 
@@ -105,58 +130,39 @@ export function DiaryView({
     return 'diary-handwriting-normal';
   };
 
-  const formatDateTime = (isoString) => {
-    if (!isoString) return '';
-    try {
-      return new Date(isoString).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return '';
-    }
-  };
-
-  // Day navigation helpers
   const handlePrevDay = () => {
     const [y, m, d] = selectedDate.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
     dt.setDate(dt.getDate() - 1);
-    const yStr = dt.getFullYear();
-    const mStr = String(dt.getMonth() + 1).padStart(2, '0');
-    const dStr = String(dt.getDate()).padStart(2, '0');
-    setSelectedDate(`${yStr}-${mStr}-${dStr}`);
+    setSelectedDate(
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    );
   };
 
   const handleNextDay = () => {
     const [y, m, d] = selectedDate.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
     dt.setDate(dt.getDate() + 1);
-    const yStr = dt.getFullYear();
-    const mStr = String(dt.getMonth() + 1).padStart(2, '0');
-    const dStr = String(dt.getDate()).padStart(2, '0');
-    setSelectedDate(`${yStr}-${mStr}-${dStr}`);
+    setSelectedDate(
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    );
   };
 
   const handleToday = () => {
     const dt = new Date();
-    const yStr = dt.getFullYear();
-    const mStr = String(dt.getMonth() + 1).padStart(2, '0');
-    const dStr = String(dt.getDate()).padStart(2, '0');
-    setSelectedDate(`${yStr}-${mStr}-${dStr}`);
+    setSelectedDate(
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    );
   };
 
   const isToday = () => {
     const dt = new Date();
-    const yStr = dt.getFullYear();
-    const mStr = String(dt.getMonth() + 1).padStart(2, '0');
-    const dStr = String(dt.getDate()).padStart(2, '0');
-    return selectedDate === `${yStr}-${mStr}-${dStr}`;
+    return (
+      selectedDate ===
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    );
   };
 
-  // Decrypt entry content
   const decryptEntryContent = useCallback(async (contentEnvelope, password) => {
     if (!contentEnvelope || !password) return null;
     try {
@@ -165,27 +171,26 @@ export function DiaryView({
         const parsed = JSON.parse(plaintext);
         return {
           title: parsed.title || '',
-          mood: parsed.mood || '☕ Calm',
+          mood: parsed.mood || '',
           body: parsed.body || '',
         };
       } catch {
         return {
           title: '',
-          mood: '☕ Calm',
+          mood: '',
           body: plaintext,
         };
       }
     } catch (err) {
       return {
         title: '',
-        mood: '⚠️ Error',
+        mood: '',
         body: `[Decryption Error: ${err.message}]`,
         error: true,
       };
     }
   }, []);
 
-  // Load diary entry for current date
   const loadEntry = useCallback(
     async (date, pwd) => {
       try {
@@ -213,15 +218,13 @@ export function DiaryView({
     loadEntry(selectedDate, masterPassword);
   }, [selectedDate, masterPassword, loadEntry]);
 
-  // When date changes, reset view mode to read if an entry or draft exists
   useEffect(() => {
     setViewMode('read');
   }, [selectedDate]);
 
-  // Handle Commit (Encrypt with AES-256 and POST/PUT to server)
   const handleCommitEntry = async (formData) => {
     if (!masterPassword || !isUnlocked) {
-      setApiError('Please unlock with master password before committing.');
+      setApiError('Unlock with your master password before saving.');
       if (onPromptUnlock) onPromptUnlock();
       return;
     }
@@ -230,32 +233,27 @@ export function DiaryView({
       setIsSubmitting(true);
       setApiError(null);
 
-      // Pack title, mood, and body into JSON string
       const rawPayload = JSON.stringify({
         title: formData.title,
-        mood: formData.mood,
+        mood: formData.mood || '',
         body: formData.body,
       });
 
-      // Encrypt with AES-256-GCM
       const envelope = await encryptStatement(rawPayload, masterPassword);
 
       let saved;
       if (entry && entry.entry_id) {
-        // Update existing entry (creates v2, v3, etc.)
         saved = await updateDiaryEntry(entry.entry_id, envelope);
       } else {
-        // Create new entry for date (creates v1)
         saved = await createDiaryEntry(selectedDate, envelope);
       }
 
-      // Clear local uncommitted draft
       deleteUncommittedDraft(selectedDate);
 
       setEntry(saved);
       setDecryptedData({
         title: formData.title,
-        mood: formData.mood,
+        mood: formData.mood || '',
         body: formData.body,
       });
       setViewMode('read');
@@ -267,16 +265,15 @@ export function DiaryView({
     }
   };
 
-  // Commit arbitrary draft from the Uncommitted Modal
   const handleCommitDraftFromModal = async (draft) => {
     if (!masterPassword || !isUnlocked) {
       if (onPromptUnlock) onPromptUnlock();
-      throw new Error('Please unlock with master password first.');
+      throw new Error('Unlock with your master password first.');
     }
 
     const rawPayload = JSON.stringify({
       title: draft.title,
-      mood: draft.mood,
+      mood: draft.mood || '',
       body: draft.body,
     });
 
@@ -295,18 +292,6 @@ export function DiaryView({
     }
   };
 
-  // Discard draft for current date
-  const handleDiscardCurrentDraft = () => {
-    if (
-      window.confirm(
-        `Discard uncommitted draft for ${formatDateFriendly(selectedDate)}?`
-      )
-    ) {
-      deleteUncommittedDraft(selectedDate);
-    }
-  };
-
-  // Handle Server Entry Delete
   const handleDeleteEntry = () => {
     if (!entry) return;
 
@@ -325,21 +310,16 @@ export function DiaryView({
     if (onDeleteConfirm) {
       onDeleteConfirm({
         title: 'Delete Diary Entry',
-        message: `Are you sure you want to delete the diary entry for ${formatDateFriendly(
-          selectedDate
-        )}? This will move it to archive while preserving audit history.`,
-        confirmText: 'Delete Diary Entry',
+        message: `Delete the diary entry for ${formatDateFriendly(selectedDate)}?`,
+        confirmText: 'Delete entry',
         confirmVariant: 'danger',
         onConfirm: action,
       });
-    } else {
-      if (window.confirm('Are you sure you want to delete this diary entry?')) {
-        action();
-      }
+    } else if (window.confirm('Delete this diary entry?')) {
+      action();
     }
   };
 
-  // Display content in read mode: prioritize uncommitted draft if one exists, otherwise server decrypted data
   const activeDisplayData = currentDraft
     ? {
         title: currentDraft.title,
@@ -349,254 +329,186 @@ export function DiaryView({
       }
     : decryptedData;
 
-  return (
-    <div className="space-y-6">
-      {/* Date Header & Diary Controls */}
-      <div className="bg-white/90 dark:bg-gray-900/90 rounded-2xl border border-amber-200/80 dark:border-gray-800 p-4 shadow-xs backdrop-blur-xs transition-colors">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          {/* Date & Friendly Info */}
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center text-amber-800 dark:text-amber-300 shadow-2xs border border-amber-200/60 dark:border-amber-800/40">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">
-                  {formatDateFriendly(selectedDate)}
-                </h2>
-                {isToday() && (
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 dark:bg-amber-500 text-white">
-                    Today
-                  </span>
-                )}
-                {entry && !isLoading && (
-                  <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
-                    {entry.current_version || 'v1'}
-                  </span>
-                )}
-                {currentDraft && (
-                  <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 animate-pulse">
-                    Uncommitted Draft
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 font-mono mt-0.5">
-                {selectedDate}
-                {entry?.updated_at &&
-                  ` • Last committed ${formatDateTime(entry.updated_at)}`}
-              </p>
-            </div>
-          </div>
+  const paperClasses = getDiaryPaperClasses(diaryDesign, getFontSizeClass());
+  const paperPadding = diaryDesign === 'lined' ? 'p-6 sm:p-8 pl-16 sm:pl-20' : 'p-6 sm:p-10';
+  const readMoodStyle = getMoodStyle(activeDisplayData?.mood, diaryDesign);
 
-          {/* Controls: Date navigation & Uncommitted Pages Button & View tools */}
-          <div className="flex items-center gap-2 flex-wrap self-stretch md:self-auto justify-between md:justify-end">
-            {/* Uncommitted Pages Indicator Button */}
+  return (
+    <div className="space-y-3">
+      {/* Compact Diary Toolbar */}
+      <div className="bg-white dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h2 className="text-sm sm:text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+            {formatDateFriendly(selectedDate)}
+          </h2>
+          {isToday() && (
+            <span className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900">
+              Today
+            </span>
+          )}
+          {entry && !isLoading && (
+            <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+              {entry.current_version || 'v1'}
+            </span>
+          )}
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Subtle Uncommitted Drafts Ping Icon */}
+          <button
+            type="button"
+            onClick={() => setShowUncommittedModal(true)}
+            className="relative p-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            title={
+              uncommittedCount > 0
+                ? `${uncommittedCount} uncommitted local draft(s) — click to manage`
+                : 'No uncommitted drafts'
+            }
+          >
+            <FileEdit className="w-3.5 h-3.5" />
+            {uncommittedCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500" />
+              </span>
+            )}
+          </button>
+
+          {/* Date Navigation */}
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-md">
             <button
               type="button"
-              onClick={() => setShowUncommittedModal(true)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                uncommittedCount > 0
-                  ? 'bg-amber-100 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 shadow-2xs'
-                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
-              title="View all uncommitted local pages"
+              onClick={handlePrevDay}
+              className="p-1 rounded hover:bg-white dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              title="Previous day"
             >
-              <AlertTriangle
-                className={`w-3.5 h-3.5 ${
-                  uncommittedCount > 0
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-gray-400'
-                }`}
-              />
-              <span>Uncommitted</span>
-              {uncommittedCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-white">
-                  {uncommittedCount}
-                </span>
-              )}
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            {!isToday() && (
+              <button
+                type="button"
+                onClick={handleToday}
+                className="px-2 py-0.5 text-xs font-medium rounded hover:bg-white dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              >
+                Today
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleNextDay}
+              className="p-1 rounded hover:bg-white dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              title="Next day"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+              className="px-1.5 py-0.5 text-xs rounded bg-transparent text-zinc-700 dark:text-zinc-300 cursor-pointer focus:outline-hidden"
+            />
+          </div>
+
+          {/* Diary Design Switcher */}
+          <div className="relative" ref={designMenuRef}>
+            <button
+              type="button"
+              onClick={() => setShowDesignMenu((prev) => !prev)}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              title="Change diary paper design"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {DIARY_DESIGNS.find((d) => d.id === diaryDesign)?.label || 'Design'}
+              </span>
             </button>
 
-            {/* Prev / Today / Next Date Navigation */}
-            <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
+            {showDesignMenu && (
+              <div className="absolute right-0 top-full mt-1 w-48 bg-white dark:bg-zinc-900 rounded-lg shadow-lg border border-zinc-200 dark:border-zinc-700 py-1 z-30">
+                {DIARY_DESIGNS.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => handleSetDiaryDesign(d.id)}
+                    className={`w-full text-left px-3 py-1.5 text-xs transition-colors cursor-pointer flex flex-col ${
+                      diaryDesign === d.id
+                        ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white font-semibold'
+                        : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
+                    }`}
+                  >
+                    <span>{d.label}</span>
+                    <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">
+                      {d.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Font Size Selector */}
+          <div className="flex items-center gap-0.5 bg-zinc-100 dark:bg-zinc-800 p-0.5 rounded-md text-xs font-medium">
+            <span className="px-1 text-zinc-400" title="Font size">
+              <Type className="w-3 h-3" />
+            </span>
+            {[
+              { id: 'normal', label: 'A' },
+              { id: 'large', label: 'A+' },
+              { id: 'xl', label: 'A++' },
+            ].map((sz) => (
               <button
+                key={sz.id}
                 type="button"
-                onClick={handlePrevDay}
-                className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
-                title="Previous Day"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              {!isToday() && (
-                <button
-                  type="button"
-                  onClick={handleToday}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg hover:bg-white dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
-                >
-                  Today
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={handleNextDay}
-                className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
-                title="Next Day"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                className="px-2 py-1 text-xs rounded-lg border border-transparent hover:border-gray-300 dark:hover:border-gray-600 bg-transparent text-gray-700 dark:text-gray-300 cursor-pointer focus:outline-hidden"
-              />
-            </div>
-
-            {/* Font Size Selector */}
-            <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-gray-800 p-1 rounded-xl text-xs font-semibold">
-              <span className="px-1.5 text-gray-400" title="Handwriting Font Size">
-                <Type className="w-3.5 h-3.5" />
-              </span>
-              <button
-                type="button"
-                onClick={() => handleSetFontSize('normal')}
-                className={`px-2 py-0.5 rounded-lg transition-colors cursor-pointer ${
-                  fontSize === 'normal'
-                    ? 'bg-white dark:bg-gray-700 text-amber-700 dark:text-amber-300 shadow-2xs'
-                    : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+                onClick={() => handleSetFontSize(sz.id)}
+                className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                  fontSize === sz.id
+                    ? 'bg-white dark:bg-zinc-700 text-zinc-900 dark:text-white shadow-2xs'
+                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                 }`}
               >
-                A
+                {sz.label}
               </button>
-              <button
-                type="button"
-                onClick={() => handleSetFontSize('large')}
-                className={`px-2 py-0.5 rounded-lg transition-colors cursor-pointer text-sm ${
-                  fontSize === 'large'
-                    ? 'bg-white dark:bg-gray-700 text-amber-700 dark:text-amber-300 shadow-2xs font-bold'
-                    : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              >
-                A+
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetFontSize('xl')}
-                className={`px-2 py-0.5 rounded-lg transition-colors cursor-pointer text-base ${
-                  fontSize === 'xl'
-                    ? 'bg-white dark:bg-gray-700 text-amber-700 dark:text-amber-300 shadow-2xs font-black'
-                    : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              >
-                A++
-              </button>
-            </div>
+            ))}
           </div>
         </div>
       </div>
 
       {apiError && (
-        <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-400 flex items-center gap-2">
+        <div className="px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-400 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{apiError}</span>
         </div>
       )}
 
-      {/* Uncommitted Local Draft Notice Banner for Currently Selected Date */}
-      {currentDraft && viewMode === 'read' && (
-        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all animate-fade-in">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-amber-950 dark:text-amber-100">
-                  Uncommitted Local Draft Active
-                </span>
-                <span className="text-[11px] font-mono text-amber-700 dark:text-amber-400">
-                  • Stored locally on this browser
-                </span>
-              </div>
-              <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                You are previewing local changes. Commit them to encrypt and push to server, or discard to revert.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-            <button
-              type="button"
-              onClick={handleDiscardCurrentDraft}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 hover:bg-rose-100/50 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Discard</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setViewMode('write')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-gray-800 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100/50 dark:hover:bg-gray-700 transition-colors cursor-pointer"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Edit</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleCommitEntry(currentDraft)}
-              disabled={isSubmitting}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white shadow-2xs transition-all cursor-pointer disabled:opacity-50"
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>{isSubmitting ? 'Committing...' : 'Commit to Server'}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Main Journal View Body */}
+      {/* Main Journal Area */}
       {!isUnlocked ? (
-        /* Locked Journal Cover */
-        <div className="rounded-3xl border border-amber-300/80 dark:border-amber-900/50 bg-linear-to-b from-amber-50/90 to-amber-100/50 dark:from-gray-900 dark:to-gray-950 p-10 text-center diary-notebook-shadow space-y-5">
-          <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 flex items-center justify-center text-amber-700 dark:text-amber-300 shadow-inner">
-            <Lock className="w-10 h-10" />
+        <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-10 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300">
+            <Lock className="w-5 h-5" />
           </div>
-
-          <div className="max-w-md mx-auto space-y-2">
-            <h3 className="text-2xl font-bold font-caveat text-amber-950 dark:text-amber-100">
-              Journal is Locked
+          <div className="max-w-sm mx-auto space-y-1">
+            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              Journal is locked
             </h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed font-sans">
-              Your diary entries are end-to-end encrypted with zero-knowledge AES-256-GCM.
-              Unlock with your master password to read and commit your journal.
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Unlock with your master password to read and save entries.
             </p>
           </div>
-
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={onPromptUnlock}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white shadow-md transition-all cursor-pointer"
-            >
-              <Unlock className="w-4 h-4" />
-              <span>Unlock Master Password</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onPromptUnlock}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 cursor-pointer"
+          >
+            <Unlock className="w-3.5 h-3.5" />
+            <span>Unlock</span>
+          </button>
         </div>
       ) : isLoading ? (
-        /* Loading Skeleton */
-        <div className="rounded-3xl border border-amber-200 dark:border-gray-800 p-12 text-center text-xs text-gray-400 dark:text-gray-500 diary-paper min-h-[360px] flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin" />
-            <span>Loading diary page for {selectedDate}...</span>
-          </div>
+        <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-12 text-center text-xs text-zinc-400 bg-white dark:bg-zinc-900 min-h-[480px] flex items-center justify-center">
+          Loading entry...
         </div>
       ) : viewMode === 'write' ? (
-        /* Write / Edit Mode Form */
         <DiaryEntryForm
           initialData={currentDraft || decryptedData || {}}
           onCommit={handleCommitEntry}
@@ -604,36 +516,61 @@ export function DiaryView({
           isSubmitting={isSubmitting}
           date={selectedDate}
           fontSizeClass={getFontSizeClass()}
+          diaryDesign={diaryDesign}
           entryId={entry?.entry_id || currentDraft?.entryId || null}
           currentVersion={entry?.current_version || currentDraft?.baseVersion || 'v1'}
         />
       ) : (
-        /* Read Mode (Authentic Lined Notebook Paper View) */
-        <div className="space-y-4">
-          {/* Action Toolbar (Edit, Version History, Delete, Switch to Write) */}
+        <div className="space-y-2.5">
+          {/* Read Mode Action Bar */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
               {activeDisplayData?.mood && (
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700 shadow-2xs">
-                  Mood: {activeDisplayData.mood}
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-medium border ${
+                    readMoodStyle
+                      ? readMoodStyle.badgeClass
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+                  }`}
+                >
+                  {readMoodStyle && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: readMoodStyle.dotColor }}
+                    />
+                  )}
+                  {activeDisplayData.mood}
                 </span>
               )}
               {activeDisplayData?.isDraft && (
-                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-mono bg-amber-500 text-white font-bold">
-                  LOCAL DRAFT
+                <span className="inline-flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  Local draft
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              {currentDraft && (
+                <button
+                  type="button"
+                  onClick={() => handleCommitEntry(currentDraft)}
+                  disabled={isSubmitting}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? 'Saving...' : 'Save draft'}</span>
+                </button>
+              )}
+
               {entry && (
                 <button
                   type="button"
                   onClick={() => setShowHistoryModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
                 >
                   <History className="w-3.5 h-3.5" />
-                  <span>Revisions ({entry.versions?.length || 1})</span>
+                  <span>History ({entry.versions?.length || 1})</span>
                 </button>
               )}
 
@@ -642,18 +579,18 @@ export function DiaryView({
                   <button
                     type="button"
                     onClick={() => setViewMode('write')}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
-                    <span>{currentDraft ? 'Continue Writing Draft' : 'Edit Entry'}</span>
+                    <span>{currentDraft ? 'Edit draft' : 'Edit'}</span>
                   </button>
 
                   {entry && (
                     <button
                       type="button"
                       onClick={handleDeleteEntry}
-                      className="p-1.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                      title="Delete Entry from Server"
+                      className="p-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      title="Delete entry"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -663,65 +600,60 @@ export function DiaryView({
                 <button
                   type="button"
                   onClick={() => setViewMode('write')}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:opacity-90 text-xs font-semibold transition-opacity cursor-pointer"
                 >
-                  <PenTool className="w-4 h-4" />
-                  <span>Start Writing Today's Journal</span>
+                  <PenTool className="w-3.5 h-3.5" />
+                  <span>Write entry</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Authentic Notebook Paper Page (Identical warm paper in BOTH light & dark modes) */}
-          <div className="rounded-3xl border border-amber-300/80 dark:border-amber-700/60 diary-notebook-shadow diary-paper min-h-[500px] p-6 sm:p-10 pl-16 sm:pl-20 relative overflow-hidden transition-all text-[#2c2724]">
+          {/* Diary Page Surface */}
+          <div
+            className={`rounded-lg border border-zinc-200 dark:border-zinc-800 ${paperClasses} min-h-[540px] ${paperPadding} relative overflow-hidden transition-colors`}
+          >
             {activeDisplayData ? (
-              <div className="space-y-4 text-[#2c2724]">
-                {/* Journal Entry Title */}
+              <div className="space-y-4">
                 {activeDisplayData.title && (
-                  <div className="border-b border-amber-200/80 pb-2 mb-4">
-                    <h1 className="text-2xl sm:text-3xl font-bold font-caveat text-amber-950 tracking-wide">
+                  <div className="border-b border-zinc-200/70 dark:border-zinc-700/60 pb-2">
+                    <h1
+                      className={`text-2xl font-semibold tracking-tight transition-colors ${
+                        readMoodStyle ? readMoodStyle.titleClass : ''
+                      }`}
+                    >
                       {activeDisplayData.title}
                     </h1>
                   </div>
                 )}
 
-                {/* Rendered BBCode Body */}
-                <div className={`${getFontSizeClass()} text-[#2c2724]`}>
-                  <BBCodeRenderer text={activeDisplayData.body} />
-                </div>
+                <BBCodeRenderer text={activeDisplayData.body} />
               </div>
             ) : (
-              /* Empty Journal State */
-              <div className="py-20 text-center space-y-4 text-[#2c2724]">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100/60 flex items-center justify-center text-amber-700">
-                  <BookOpen className="w-7 h-7" />
+              <div className="py-24 text-center space-y-3">
+                <div className="w-10 h-10 mx-auto rounded-lg bg-zinc-200/50 dark:bg-zinc-800/60 flex items-center justify-center opacity-70">
+                  <BookOpen className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-xl font-bold font-caveat text-amber-950">
-                    The page is blank.
-                  </h3>
-                  <p className="text-xs text-amber-900/70 font-sans max-w-sm mx-auto">
-                    No diary entry has been written for {formatDateFriendly(selectedDate)} yet.
-                    Whatever you type will be saved locally until committed!
+                  <h3 className="text-base font-semibold">No entry for this day</h3>
+                  <p className="text-xs opacity-70 max-w-xs mx-auto font-sans">
+                    Start writing to create an encrypted entry for {formatDateFriendly(selectedDate)}.
                   </p>
                 </div>
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('write')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-                  >
-                    <PenTool className="w-3.5 h-3.5" />
-                    <span>Write on this page</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('write')}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 cursor-pointer font-sans"
+                >
+                  <PenTool className="w-3.5 h-3.5" />
+                  <span>Write entry</span>
+                </button>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Version History Modal */}
       {showHistoryModal && entry && (
         <DiaryVersionHistoryModal
           entryId={entry.entry_id}
@@ -731,7 +663,6 @@ export function DiaryView({
         />
       )}
 
-      {/* Uncommitted Drafts Modal */}
       <UncommittedDraftsModal
         isOpen={showUncommittedModal}
         onClose={() => setShowUncommittedModal(false)}

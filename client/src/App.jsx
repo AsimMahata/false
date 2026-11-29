@@ -342,7 +342,7 @@ export function App() {
   };
 
   return (
-    <div className={`min-h-screen ${isDarkMode ? 'dark bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900'} flex font-sans transition-colors`}>
+    <div className={`min-h-screen ${isDarkMode ? 'dark bg-zinc-950 text-zinc-100' : 'bg-zinc-50 text-zinc-900'} flex font-sans transition-colors`}>
       {/* Sleek Collapsible / Mobile Responsive Sidebar */}
       <Sidebar
         activePage={activePage}
@@ -363,15 +363,14 @@ export function App() {
         <Header
           activePage={activePage}
           onSelectPage={handleSelectPage}
-          activeTab={statementSubTab}
-          setActiveTab={setStatementSubTab}
           isUnlocked={isUnlocked}
+          onLock={handleLock}
           isDarkMode={isDarkMode}
           onToggleTheme={toggleTheme}
           onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         />
 
-        <main className="max-w-5xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
+        <main className="max-w-7xl w-full mx-auto px-4 py-3 flex-1 space-y-3">
           {/* Master Password Bar (Always available for both Statements & Diary) */}
           <MasterPasswordBar
             isUnlocked={isUnlocked}
@@ -520,12 +519,14 @@ export function App() {
         )}
 
         {/* Footer */}
-        <footer className="border-t border-gray-200 dark:border-gray-800 py-4 text-center text-xs text-gray-400 dark:text-gray-500">
-          <span className="font-bold text-gray-700 dark:text-gray-300">false</span> — a statement tracker & diary • AES-256-GCM Client-Side Encrypted
+        <footer className="border-t border-zinc-200 dark:border-zinc-800 py-2.5 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+          false — client-side encrypted with AES-256-GCM
         </footer>
 
-        {/* Vercel Web Analytics */}
-        <Analytics />
+        {/* Vercel Web Analytics (only load outside local dev) */}
+        {typeof window !== 'undefined' &&
+          window.location.hostname !== 'localhost' &&
+          window.location.hostname !== '127.0.0.1' && <Analytics />}
       </div>
     </div>
   );
