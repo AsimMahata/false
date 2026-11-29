@@ -231,10 +231,18 @@ function ImageBlock({ src, param = null, alt = 'diary media', tag = 'img' }) {
       };
 
   const hasExplicitBoth = Boolean(width && width !== 'auto' && height && height !== 'auto');
+  const isPercentWidth = Boolean(width && width.endsWith('%') && !isExpanded);
 
   return (
-    <span className="inline-block my-2 max-w-full align-middle">
-      <span className="relative inline-block group border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 overflow-hidden">
+    <span
+      className="inline-block my-2 max-w-full align-middle"
+      style={isPercentWidth ? { width } : undefined}
+    >
+      <span
+        className={`relative inline-block group border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 overflow-hidden ${
+          isPercentWidth ? 'w-full' : ''
+        }`}
+      >
         <img
           src={safeSrc}
           alt={alt}
@@ -242,12 +250,12 @@ function ImageBlock({ src, param = null, alt = 'diary media', tag = 'img' }) {
           decoding="async"
           onError={() => setHasError(true)}
           onClick={() => setIsExpanded(!isExpanded)}
-          style={customStyle}
+          style={isPercentWidth ? { width: '100%', ...(height && height !== 'auto' ? { height } : {}) } : customStyle}
           title={isExpanded ? 'Click to restore size' : 'Click to view full size'}
           className={`max-w-full block cursor-pointer transition-opacity ${
             hasExplicitBoth && !isExpanded ? 'object-cover' : 'object-contain'
           } ${
-            !height && !isExpanded ? 'h-auto max-h-[520px]' : ''
+            (!height || height === 'auto') && !isExpanded ? 'h-auto max-h-[520px]' : ''
           }`}
         />
         {isGif && (
@@ -539,7 +547,7 @@ function renderAST(nodes, keyPrefix = 'node') {
 
       case 'img':
       case 'gif':
-        return <ImageBlock key={key} src={node.content} tag={node.type} />;
+        return <ImageBlock key={key} src={node.content} param={node.param} tag={node.type} />;
 
       case 'url': {
         // [url=link]text[/url] or [url]link[/url]

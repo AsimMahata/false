@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BBCodeToolbar } from './BBCodeToolbar';
 import { BBCodeRenderer } from './BBCodeRenderer';
+import { ConfirmModal } from '../ConfirmModal';
 import {
   getUncommittedDraft,
   saveUncommittedDraft,
@@ -144,6 +145,7 @@ export function DiaryEntryForm({
 
   const [activeTab, setActiveTab] = useState('split'); // 'write' | 'split' | 'preview'
   const [showMoodPicker, setShowMoodPicker] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [error, setError] = useState(null);
   const [lastSavedTime, setLastSavedTime] = useState(
     existingDraft?.updatedAt || null
@@ -222,19 +224,18 @@ export function DiaryEntryForm({
   };
 
   const handleDiscardDraft = () => {
-    if (
-      window.confirm(
-        `Discard local draft for ${date}? This reverts to the saved entry.`
-      )
-    ) {
-      deleteUncommittedDraft(date);
-      if (onCancel) {
-        onCancel();
-      } else {
-        setTitle(initialData.title || '');
-        setMood(initialData.mood || '');
-        setBody(initialData.body || '');
-      }
+    setShowDiscardConfirm(true);
+  };
+
+  const confirmDiscardDraft = () => {
+    setShowDiscardConfirm(false);
+    deleteUncommittedDraft(date);
+    if (onCancel) {
+      onCancel();
+    } else {
+      setTitle(initialData.title || '');
+      setMood(initialData.mood || '');
+      setBody(initialData.body || '');
     }
   };
 
@@ -515,6 +516,16 @@ export function DiaryEntryForm({
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={showDiscardConfirm}
+        title="Discard local draft"
+        message={`Discard local draft for ${date}? This reverts to the saved entry.`}
+        confirmText="Discard draft"
+        confirmVariant="danger"
+        onConfirm={confirmDiscardDraft}
+        onCancel={() => setShowDiscardConfirm(false)}
+      />
     </form>
   );
 }

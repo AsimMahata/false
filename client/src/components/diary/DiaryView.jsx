@@ -19,6 +19,7 @@ import { BBCodeRenderer } from './BBCodeRenderer';
 import { DiaryEntryForm, getDiaryPaperClasses, getMoodStyle } from './DiaryEntryForm';
 import { DiaryVersionHistoryModal } from './DiaryVersionHistoryModal';
 import { UncommittedDraftsModal } from './UncommittedDraftsModal';
+import { ConfirmModal } from '../ConfirmModal';
 import {
   fetchDiaryEntry,
   createDiaryEntry,
@@ -95,6 +96,7 @@ export function DiaryView({
 
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showUncommittedModal, setShowUncommittedModal] = useState(false);
+  const [localConfirm, setLocalConfirm] = useState(null);
 
   const { draftList, count: uncommittedCount, getDraft } = useUncommittedDrafts();
   const currentDraft = getDraft(selectedDate);
@@ -315,8 +317,17 @@ export function DiaryView({
         confirmVariant: 'danger',
         onConfirm: action,
       });
-    } else if (window.confirm('Delete this diary entry?')) {
-      action();
+    } else {
+      setLocalConfirm({
+        title: 'Delete Diary Entry',
+        message: `Delete the diary entry for ${formatDateFriendly(selectedDate)}?`,
+        confirmText: 'Delete entry',
+        confirmVariant: 'danger',
+        onConfirm: () => {
+          setLocalConfirm(null);
+          action();
+        },
+      });
     }
   };
 
@@ -674,6 +685,18 @@ export function DiaryView({
         isUnlocked={isUnlocked}
         onPromptUnlock={onPromptUnlock}
       />
+
+      {localConfirm && (
+        <ConfirmModal
+          isOpen={Boolean(localConfirm)}
+          title={localConfirm.title}
+          message={localConfirm.message}
+          confirmText={localConfirm.confirmText}
+          confirmVariant={localConfirm.confirmVariant}
+          onConfirm={localConfirm.onConfirm}
+          onCancel={() => setLocalConfirm(null)}
+        />
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { formatDateFriendly } from './DiaryView';
+import { ConfirmModal } from '../ConfirmModal';
 
 export function UncommittedDraftsModal({
   isOpen,
@@ -25,7 +26,7 @@ export function UncommittedDraftsModal({
   onPromptUnlock,
 }) {
   const [committingDate, setCommittingDate] = useState(null);
-  const [discardingDate, setDiscardingDate] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
   const [error, setError] = useState(null);
 
   if (!isOpen) return null;
@@ -47,9 +48,15 @@ export function UncommittedDraftsModal({
   };
 
   const handleDiscard = (date) => {
-    if (window.confirm(`Discard uncommitted changes for ${date}? This cannot be undone.`)) {
-      onDiscardDraft(date);
-    }
+    setConfirmState({
+      title: 'Discard draft',
+      message: `Discard uncommitted changes for ${date}? This cannot be undone.`,
+      confirmText: 'Discard',
+      onConfirm: () => {
+        setConfirmState(null);
+        onDiscardDraft(date);
+      },
+    });
   };
 
   const formatFriendly = (dateStr) => {
@@ -238,9 +245,15 @@ export function UncommittedDraftsModal({
               <button
                 type="button"
                 onClick={() => {
-                  if (window.confirm('Are you sure you want to discard ALL uncommitted drafts?')) {
-                    onDiscardAll();
-                  }
+                  setConfirmState({
+                    title: 'Discard all drafts',
+                    message: 'Are you sure you want to discard all uncommitted drafts? This cannot be undone.',
+                    confirmText: 'Discard all',
+                    onConfirm: () => {
+                      setConfirmState(null);
+                      onDiscardAll();
+                    },
+                  });
                 }}
                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
               >
@@ -258,6 +271,18 @@ export function UncommittedDraftsModal({
           </div>
         </div>
       </div>
+
+      {confirmState && (
+        <ConfirmModal
+          isOpen={Boolean(confirmState)}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmText={confirmState.confirmText}
+          confirmVariant="danger"
+          onConfirm={confirmState.onConfirm}
+          onCancel={() => setConfirmState(null)}
+        />
+      )}
     </div>
   );
 }
