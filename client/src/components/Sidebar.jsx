@@ -12,11 +12,12 @@ import {
   ChevronRight,
   X,
   Layers,
+  Hash,
 } from 'lucide-react';
 import { useUncommittedDrafts } from '../utils/diaryDraftStorage';
 
 export function Sidebar({
-  activePage = 'statement', // 'statement' | 'diary'
+  activePage = 'statement', // 'statement' | 'diary' | 'counter'
   onSelectPage,
   activeStatementSubTab = 'list', // 'list' | 'summary' | 'activity'
   onSelectStatementSubTab,
@@ -194,6 +195,28 @@ export function Sidebar({
                     )}
                   </div>
                 )}
+              </button>
+            </div>
+
+            {/* Counter Page */}
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPage('counter');
+                  if (isOpenMobile) onCloseMobile();
+                }}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  isCollapsed ? 'md:justify-center md:px-0' : ''
+                } ${
+                  activePage === 'counter'
+                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                    : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-900'
+                }`}
+                title="Counter"
+              >
+                <Hash className="w-4 h-4 shrink-0" />
+                {!isCollapsed && <span className="truncate">Counter</span>}
               </button>
             </div>
           </nav>

@@ -8,11 +8,12 @@ import {
   BookOpen,
   Menu,
   Lock,
+  Hash,
 } from 'lucide-react';
 import { useUncommittedDrafts } from '../utils/diaryDraftStorage';
 
 export function Header({
-  activePage = 'statement', // 'statement' | 'diary'
+  activePage = 'statement', // 'statement' | 'diary' | 'counter'
   onSelectPage,
   isUnlocked,
   onLock,
@@ -87,6 +88,19 @@ export function Header({
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectPage && onSelectPage('counter')}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+              activePage === 'counter'
+                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xs'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+            }`}
+          >
+            <Hash className="w-3.5 h-3.5" />
+            <span>Counter</span>
           </button>
         </div>
 

@@ -11,6 +11,7 @@ import { ActivityLogView } from './components/ActivityLogView';
 import { SummaryView } from './components/SummaryView';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DiaryView } from './components/diary/DiaryView';
+import { CounterView } from './components/counter/CounterView';
 import {
   ListFilter,
   BarChart2,
@@ -31,10 +32,13 @@ const THEME_STORAGE_KEY = 'stmt_tracker_theme';
 const LAST_PAGE_KEY = 'false_last_page';
 
 export function App() {
-  // Top-level page: 'statement' | 'diary'
+  // Top-level page: 'statement' | 'diary' | 'counter'
   const [activePage, setActivePage] = useState(() => {
     try {
       const path = window.location.pathname.toLowerCase();
+      if (path.includes('counter')) {
+        return 'counter';
+      }
       if (path.includes('dairy') || path.includes('diary')) {
         return 'diary';
       }
@@ -42,7 +46,7 @@ export function App() {
         return 'statement';
       }
       const saved = localStorage.getItem(LAST_PAGE_KEY);
-      if (saved === 'diary' || saved === 'statement') {
+      if (saved === 'diary' || saved === 'statement' || saved === 'counter') {
         return saved;
       }
     } catch {}
@@ -61,7 +65,8 @@ export function App() {
     setActivePage(page);
     try {
       localStorage.setItem(LAST_PAGE_KEY, page);
-      const targetUrl = page === 'diary' ? '/dairy' : '/statement';
+      const targetUrl =
+        page === 'diary' ? '/dairy' : page === 'counter' ? '/counter' : '/statement';
       if (window.location.pathname !== targetUrl) {
         window.history.pushState({ page }, '', targetUrl);
       }
@@ -72,7 +77,9 @@ export function App() {
   useEffect(() => {
     const handlePopState = () => {
       const path = window.location.pathname.toLowerCase();
-      if (path.includes('dairy') || path.includes('diary')) {
+      if (path.includes('counter')) {
+        setActivePage('counter');
+      } else if (path.includes('dairy') || path.includes('diary')) {
         setActivePage('diary');
       } else {
         setActivePage('statement');
@@ -492,6 +499,14 @@ export function App() {
                 if (input) input.focus();
               }}
               onDeleteConfirm={(config) => setConfirmModalConfig(config)}
+            />
+          )}
+
+          {/* PAGE 3: COUNTER */}
+          {activePage === 'counter' && (
+            <CounterView
+              selectedDate={selectedDate}
+              setSelectedDate={setSelectedDate}
             />
           )}
         </main>

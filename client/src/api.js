@@ -158,3 +158,77 @@ export async function fetchDiaryHistory(id) {
 export async function fetchDiarySummary() {
   return apiRequest('/diary/summary', {}, 'Failed to fetch diary summary');
 }
+
+// ==========================================
+// Counter API Endpoints
+// ==========================================
+
+export async function fetchCounters(date, query = '') {
+  const params = new URLSearchParams();
+  if (date) params.set('date', date);
+  if (query && query.trim()) params.set('q', query.trim());
+  const qs = params.toString();
+  return apiRequest(`/counters${qs ? `?${qs}` : ''}`, {}, 'Failed to fetch counters');
+}
+
+export async function createCounter(payload) {
+  return apiRequest(
+    '/counters',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to create counter'
+  );
+}
+
+export async function updateCounter(id, payload) {
+  return apiRequest(
+    `/counters/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to update counter'
+  );
+}
+
+export async function deleteCounter(id) {
+  return apiRequest(
+    `/counters/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    'Failed to delete counter'
+  );
+}
+
+export async function incrementCounter(id, payload) {
+  return apiRequest(
+    `/counters/${encodeURIComponent(id)}/increment`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Failed to increment counter'
+  );
+}
+
+export async function fetchCounterAnalytics(id, date) {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  return apiRequest(
+    `/counters/${encodeURIComponent(id)}/analytics${qs}`,
+    {},
+    'Failed to fetch counter analytics'
+  );
+}
+
+export async function fetchCountersSummary(date) {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  return apiRequest(
+    `/counters/summary${qs}`,
+    {},
+    'Failed to fetch counters summary'
+  );
+}

@@ -21,7 +21,19 @@ const ActivityLogSchema = new mongoose.Schema(
     action: {
       type: String,
       required: true,
-      enum: ['ADD', 'DELETE', 'EDIT', 'CHANGE_STATUS', 'ADD_DIARY', 'EDIT_DIARY', 'DELETE_DIARY'],
+      enum: [
+        'ADD',
+        'DELETE',
+        'EDIT',
+        'CHANGE_STATUS',
+        'ADD_DIARY',
+        'EDIT_DIARY',
+        'DELETE_DIARY',
+        'ADD_COUNTER',
+        'EDIT_COUNTER',
+        'DELETE_COUNTER',
+        'INCREMENT_COUNTER',
+      ],
     },
     metadata: {
       type: mongoose.Schema.Types.Mixed,
